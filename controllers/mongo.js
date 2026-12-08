@@ -206,21 +206,24 @@ function startMongo(events, callback) {
                                 // copy information to clipboard ?
                                 if (res.response === 0) {
                                     // copy message to clipboard
-                                    clipboard.writeText(dialogMsg);
-
-                                    // show confirmation
-                                    dialog.showMessageBox(
-                                        new BrowserWindow({
-                                            show: false,
-                                            alwaysOnTop: true
-                                        }), {
-                                            message: 'Message copied to clipboard',
-                                            type: 'info'
-                                        }
-                                    ).then(() => {
-                                        // display dialog
-                                        showMigrationDialog();
-                                    });
+                                    // - clipboard.writeText() returns a Promise since Electron 44
+                                    clipboard.writeText(dialogMsg)
+                                        .then(() => 'Message copied to clipboard')
+                                        .catch(() => 'Could not copy the message to clipboard, please copy it manually')
+                                        .then((confirmationMsg) => dialog.showMessageBox(
+                                            // show confirmation
+                                            new BrowserWindow({
+                                                show: false,
+                                                alwaysOnTop: true
+                                            }), {
+                                                message: confirmationMsg,
+                                                type: 'info'
+                                            }
+                                        ))
+                                        .then(() => {
+                                            // display dialog
+                                            showMigrationDialog();
+                                        });
 
                                     // finished
                                     return;

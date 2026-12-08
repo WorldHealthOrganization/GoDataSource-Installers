@@ -107,6 +107,12 @@ const configureUpdater = (events, callback) => {
                 'update_backup'
             );
 
+            // one failed backup item shouldn't block the whole update - log it and move on,
+            // since not backing up e.g. "storage" is much better than never installing the update at all
+            const safeStep = (label, fn) => fn().catch((error) => {
+                logger.logger.error(`Error backing up '${label}' before update: ${error.message}`);
+            });
+
             // start the backup process
             fs.pathExists(updateBackupPath)
                 .then((exists) => {
@@ -137,7 +143,7 @@ const configureUpdater = (events, callback) => {
                 })
                 .then(() => {
                     // config.json
-                    return fs.copy(
+                    return safeStep('config.json', () => fs.copy(
                         path.join(
                             AppPaths.webApp.directory,
                             'server',
@@ -147,11 +153,11 @@ const configureUpdater = (events, callback) => {
                             updateBackupPath,
                             'config.json'
                         )
-                    );
+                    ));
                 })
                 .then(() => {
                     // datasources.json
-                    return fs.copy(
+                    return safeStep('datasources.json', () => fs.copy(
                         path.join(
                             AppPaths.webApp.directory,
                             'server',
@@ -161,11 +167,11 @@ const configureUpdater = (events, callback) => {
                             updateBackupPath,
                             'datasources.json'
                         )
-                    );
+                    ));
                 })
                 .then(() => {
                     // backup backups :)
-                    return fs.move(
+                    return safeStep('backups', () => fs.move(
                         path.join(
                             AppPaths.webApp.directory,
                             'backups'
@@ -174,11 +180,11 @@ const configureUpdater = (events, callback) => {
                             updateBackupPath,
                             'backups'
                         )
-                    );
+                    ));
                 })
                 .then(() => {
                     // backup uploaded files & icons
-                    return fs.move(
+                    return safeStep('storage', () => fs.move(
                         path.join(
                             AppPaths.webApp.directory,
                             'server',
@@ -188,14 +194,15 @@ const configureUpdater = (events, callback) => {
                             updateBackupPath,
                             'storage'
                         )
-                    );
+                    ));
                 })
                 .then(() => {
                     // close app and start upgrade
                     doTheDeed();
                 })
                 .catch((error) => {
-                    // log
+                    // log - this only happens now if we couldn't even set up the backup
+                    // directory itself (rmdir/mkdir/cleanup), which is genuinely fatal
                     logger.logger.error(`Critical error during update: ${error.message}`);
 
                     // this is bad, update interrupted

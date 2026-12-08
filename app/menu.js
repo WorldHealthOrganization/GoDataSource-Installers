@@ -30,7 +30,8 @@ function getMenuTemplate(url) {
                         {
                             label: 'Copy URL',
                             click: () => {
-                                clipboard.writeText(url);
+                                // clipboard.writeText() returns a Promise since Electron 44
+                                clipboard.writeText(url).catch(() => {});
                             }
                         }
                     ]

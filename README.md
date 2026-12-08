@@ -8,7 +8,15 @@ The project creates installers for the following system configurations:
 
 ### 1. Prerequisites
 
-The project requires `node 14.17.5` and `@angular/cli` globally installed.
+The project requires Node.js 24 LTS (`24.11.0` or newer) and `@angular/cli` globally installed. The same Node.js 24 version is used to build the installer, the Go.Data API and the Go.Data frontend.
+
+The desktop app runs on Electron 45, which embeds Node.js 24.22.3. The Node.js runtime bundled in `platforms/<os>/x64/default/node` (used to run the Go.Data API) should be the same Node.js 24 release (`24.22.3`).
+
+Supported operating systems with Node.js 24 / Electron 45:
+
+- Windows 10 / Windows Server 2016 or newer (64-bit)
+- macOS 13.5 (Ventura) or newer
+- Linux 64-bit with glibc 2.28 or newer
 
 ### 2. Getting started
 
@@ -29,8 +37,10 @@ On Mac OSX and Linux systems, it may be need to changed the permissions to all t
 
 	chmod -R 755 platforms/
 
-##### 2.4 Install forever-monitor
-forever-monitor will be used to launch the Go.Data web app. It will create the `app-management` folder in project root.
+Note: the Node.js archives on the resources server may be older than Node.js 24. Make sure `platforms/<os>/x64/default/node` contains Node.js 24 (`24.22.3`) before building, e.g. by extracting the official archive from <https://nodejs.org/dist/v24.22.3/> into that folder, and check it with `platforms/<os>/x64/default/node/bin/node --version` (`node.exe --version` on Windows).
+
+##### 2.4 Install PM2
+PM2 will be used to launch the Go.Data web app. It will create the `app-management` folder in project root. The PM2 version is pinned in `package.json` (`setup:forever`), keep it in sync with the `pm2` dependency.
 
     npm run setup:forever
 
@@ -49,19 +59,19 @@ This will create the `go-data` folder with the source for Go.Data API (`go-data/
 - Install the Go.Data dependencies for the Go.Data API and frontend projects:
 
     	cd go-data/api
-        nvm use 14.17.5
+        nvm use 24
 		npm install
 		cd ../frontend
-        nvm use 16.18.1
+        nvm use 24
 		npm install
 
 - Build Go.Data API & Frontend for production:
 
 		cd go-data/api
-        nvm use 14.17.5
+        nvm use 24
         npm run build
         cd ../frontend
-        nvm use 16.18.1
+        nvm use 24
         npm run build
 
 	This will create the `build` folder for Go.Data API (`go-data/api/build`) and the `dist` folder for Go.Data frontend (`go-data/frontend/dist`).
@@ -227,14 +237,23 @@ The folder structure should be the following:
         - defaults to `27000`
     - --dbpath
         - specifies the path for Mongo files
-        - defaults to `db`
+        - defaults to a fixed, version-independent location (`$XDG_DATA_HOME/godata/db`, or `~/.local/share/godata/db` if `$XDG_DATA_HOME` isn't set) so that upgrading to a new release (extracted into its own new folder) automatically finds the same database, without having to pass this option again
     - --port
         - specifies the port for Go.Data
         - between 1025 and 65535
         - must be different from `dbport`
         - defaults to `8000`
+    - --import-from
+        - one-time only: moves an existing database from the given path into wherever `--dbpath` resolves to (the fixed default, unless `--dbpath` is also given)
+        - use this once when upgrading from an older Go.Data version that used the previous default (`db`, relative to that version's own folder) and was extracted into a new directory, e.g. `--import-from=~/go-data-50.0.0/db`
+        - not needed if the new version's files were extracted on top of the same directory as the old one — in that case a sibling `db` folder is picked up automatically
+        - after the first import, future upgrades find the data automatically and this flag is no longer needed
 
-    `./go-data-x64 --dbport=3001 --dbpath=~/Desktop/db --port=3000
+    `./go-data-x64 --dbport=3001 --port=3000`
+
+    First upgrade from an older version that isn't already using the fixed default location:
+
+    `./go-data-x64 --import-from=~/go-data-50.0.0/db`
 
 ### 6. Auto-updater
 

@@ -14,8 +14,17 @@
 MONGO_PORT=27000
 GODATA_PORT=8000
 ARCH=x64
-DBPATH=db
 UPGRADE=false
+
+# ---------------------------------------------------
+# DBPATH defaults to a fixed, version-independent location (outside of
+# wherever this tarball happens to be extracted) so that re-extracting a new
+# release into a new directory and running its go-data-x64.sh automatically
+# finds the previous version's database -- no manual --dbpath copy/pointer
+# needed to carry data forward across an upgrade.
+# ---------------------------------------------------
+DBPATH="${XDG_DATA_HOME:-$HOME/.local/share}/godata/db"
+IMPORT_FROM=""
 
 #parse parameters
 for i in "$@"
@@ -28,18 +37,85 @@ case $i in
     GODATA_PORT="${i#*=}"
     ;;
     -dbpath=*|--dbpath=*)
+    # explicit override: always honored as-is, exactly like before, for
+    # setups that intentionally keep the database in a custom location
     DBPATH="${i#*=}"
+    ;;
+    -import-from=*|--import-from=*)
+    # one-time import: moves data from an old install's db folder into
+    # whatever DBPATH resolves to (the fixed default unless --dbpath is
+    # also given), so subsequent upgrades find it automatically without
+    # needing this flag again
+    IMPORT_FROM="${i#*=}"
     ;;
     -upgrade=*|--upgrade=*)
     UPGRADE="${i#*=}"
     ;;
     *)
         #unknown option
-        echo "Unknown option. Allowed options: --dbport, --dbpath, --port, --upgrade"
+        echo "Unknown option. Allowed options: --dbport, --dbpath, --port, --upgrade, --import-from"
         exit 1
     ;;
 esac
 done
+
+# "~" in --dbpath=~/... or --import-from=~/... is not expanded by the shell
+# (it is not at the start of a word), so expand it here
+expand_home() {
+    case "$1" in
+        "~") printf '%s\n' "$HOME" ;;
+        "~/"*) printf '%s\n' "${HOME}/${1#"~/"}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+DBPATH="$(expand_home "$DBPATH")"
+IMPORT_FROM="$(expand_home "$IMPORT_FROM")"
+
+# ---------------------------------------------------
+# Carry data forward from an older install that used the legacy default of
+# "./db" (relative to wherever that version's tarball was extracted). Two
+# cases are handled automatically:
+#   1. Upgrading in place (new release's files dropped into the same
+#      directory as the old one): a legacy "./db" sits right next to this
+#      script -- detected and moved with no flag needed.
+#   2. Upgrading into a fresh directory (new tarball extracted elsewhere):
+#      the old db's location is not discoverable automatically, so it must
+#      be pointed at explicitly, once, with --import-from=<old db path>.
+# Either way, this only has to happen once -- after that, the fixed default
+# location above is used automatically on every future upgrade.
+# ---------------------------------------------------
+if [[ -z "$IMPORT_FROM" ]]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    LEGACY_DBPATH="${SCRIPT_DIR}/db"
+    if [[ -d "${LEGACY_DBPATH}/data" ]] && [[ -n "$(ls -A "${LEGACY_DBPATH}/data" 2>/dev/null)" ]] && [[ "${LEGACY_DBPATH}" != "${DBPATH}" ]]; then
+        IMPORT_FROM="$LEGACY_DBPATH"
+    fi
+fi
+
+if [[ -n "$IMPORT_FROM" ]]; then
+    if [[ ! -d "${IMPORT_FROM}/data" ]] || [[ -z "$(ls -A "${IMPORT_FROM}/data" 2>/dev/null)" ]]; then
+        echo "ERROR: --import-from='${IMPORT_FROM}' has no existing database at '${IMPORT_FROM}/data'."
+        exit 1
+    fi
+    if [[ -d "${DBPATH}/data" ]] && [[ -n "$(ls -A "${DBPATH}/data" 2>/dev/null)" ]]; then
+        echo "'${DBPATH}' already has data, skipping import from '${IMPORT_FROM}'."
+    else
+        echo "Importing existing database from '${IMPORT_FROM}' into '${DBPATH}' (one-time, future upgrades will find it automatically)..."
+        mkdir -p "$(dirname "${DBPATH}")"
+        # a run that stopped before MongoDB wrote anything leaves an empty data/
+        # (and logs/) behind: remove those empty folders (rmdir never removes
+        # anything with content), otherwise mv would nest the database inside
+        # them as DBPATH/db and MongoDB would start on an empty database
+        rmdir "${DBPATH}/data" "${DBPATH}/logs" "${DBPATH}" 2>/dev/null || true
+        if [[ -e "${DBPATH}" ]]; then
+            echo "ERROR: cannot import into '${DBPATH}': it has no database but is not empty (contains: $(ls -A "${DBPATH}" | paste -sd ' '))."
+            echo "Move or remove '${DBPATH}', then run the script again."
+            exit 1
+        fi
+        mv "${IMPORT_FROM}" "${DBPATH}"
+        echo "Import complete."
+    fi
+fi
 
 # ---------------------------------------------------
 # Required tools check (fail fast with an actionable message instead of

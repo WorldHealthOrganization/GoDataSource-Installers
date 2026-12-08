@@ -1,14 +1,17 @@
 {
   "name": "Go.Data",
-  "version": "2.51.0",
+  "version": "2.52.0",
   "description": "Go.Data",
   "main": "main.js",
+  "engines": {
+    "node": ">=24.11.0"
+  },
   "scripts": {
     "start": "NODE_ENV=development PLATFORM=darwin ARCH=x64 VERSION=default electron --inspect .",
     "start:windows": "set NODE_ENV=development&&set PLATFORM=win&&set ARCH=x64&&set VERSION=default&&electron --inspect .",
     "setup": "npm run setup:resources && npm run setup:forever",
     "setup:resources": "node setup-resources.js",
-    "setup:forever": "npm install --prefix app-management -g pm2",
+    "setup:forever": "npm install --prefix app-management -g pm2@7.1.2",
     "pack:win:64": "set PLATFORM=win&& set ARCH=x64&& set VERSION=default&& electron-builder -c.extraMetadata.MONGO_PLATFORM=win -c.extraMetadata.NODE_PLATFORM=win -c.extraMetadata.ARCH=x64 -c.extraMetadata.OSVERSION=default --dir",
     "dist:win:64": "set PLATFORM=win&& set ARCH=x64&& set VERSION=default&& electron-builder -c.extraMetadata.MONGO_PLATFORM=win -c.extraMetadata.NODE_PLATFORM=win -c.extraMetadata.ARCH=x64 -c.extraMetadata.OSVERSION=default",
     "pack:osx:64": "PLATFORM=darwin ARCH=x64 VERSION=default electron-builder -c.extraMetadata.MONGO_PLATFORM=darwin -c.extraMetadata.NODE_PLATFORM=darwin -c.extraMetadata.ARCH=x64 -c.extraMetadata.OSVERSION=default --dir",
@@ -77,8 +80,8 @@
   "author": "World Health Organization",
   "license": "CC0-1.0",
   "devDependencies": {
-    "electron": "27.0.0",
-    "electron-builder": "25.1.7",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "xml-js": "1.6.11"
   },
   "dependencies": {
@@ -86,9 +89,9 @@
     "async": "2.6.4",
     "chokidar": "3.5.3",
     "codepage": "1.15.0",
-    "electron-context-menu": "3.6.1",
+    "electron-context-menu": "5.1.0",
     "electron-log": "4.4.8",
-    "electron-updater": "6.1.4",
+    "electron-updater": "6.8.11",
     "find-process": "1.4.7",
     "fs-extra": "11.1.1",
     "get-folder-size": "2.0.1",
@@ -96,11 +99,14 @@
     "lodash": "4.17.21",
     "mkdirp": "0.5.6",
     "node-fetch": "2.7.0",
-    "pm2": "5.3.0",
+    "pm2": "7.1.2",
     "ps-node": "0.1.6",
     "rimraf": "3.0.2",
     "sudo-prompt": "9.2.1",
     "tail": "2.2.6"
   },
-  "postinstall": "electron-builder install-app-deps"
+  "postinstall": "electron-builder install-app-deps",
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true
+  }
 }

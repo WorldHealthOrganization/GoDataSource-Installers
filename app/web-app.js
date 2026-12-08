@@ -24,7 +24,8 @@ const menu = require('./menu');
 const fetch = require('node-fetch');
 const https = require('https');
 
-const contextMenu = require('electron-context-menu');
+// electron-context-menu >= 4 is ESM only (default export), loaded through Node's require(esm) support (Electron 40+ / Node 24)
+const contextMenu = require('electron-context-menu').default;
 contextMenu({
     showSaveImageAs: true
 });
@@ -93,6 +94,28 @@ const launchGoData = (callback) => {
             'update_backup'
         );
 
+        // one failed restore item shouldn't leave the app stuck forever on the splash
+        // screen - log it and move on, the new install already ships with working
+        // defaults for anything we fail to restore
+        const restoreItem = (name, destination) => {
+            const source = path.join(updateBackupPath, name);
+            return fs.pathExists(source)
+                .then((exists) => {
+                    if (!exists) {
+                        return;
+                    }
+                    return fs.move(
+                        source,
+                        destination, {
+                            overwrite: true
+                        }
+                    );
+                })
+                .catch((error) => {
+                    logger.logger.error(`Error restoring '${name}' after update: ${error.message}`);
+                });
+        };
+
         // check if we have anything to restore
         fs.pathExists(updateBackupPath)
             .then((exists) => {
@@ -101,124 +124,36 @@ const launchGoData = (callback) => {
                     return;
                 }
 
-                // restore backups
-                return fs.pathExists(path.join(
-                    updateBackupPath,
-                    'backups'
-                )).then((bExists) => {
-                    // nothing to do ?
-                    if (!bExists) {
-                        return;
+                return restoreItem(
+                    'backups',
+                    path.join(AppPaths.webApp.directory, 'backups')
+                ).then(() => restoreItem(
+                    'storage',
+                    path.join(AppPaths.webApp.directory, 'server', 'storage')
+                )).then(() => restoreItem(
+                    'config.json',
+                    path.join(AppPaths.webApp.directory, 'server', 'config.json')
+                )).then(() => restoreItem(
+                    'datasources.json',
+                    path.join(AppPaths.webApp.directory, 'server', 'datasources.json')
+                )).then(() => fs.rmdir(
+                    updateBackupPath, {
+                        recursive: true
                     }
-
-                    // restore
-                    return fs.move(
-                        path.join(
-                            updateBackupPath,
-                            'backups'
-                        ),
-                        path.join(
-                            AppPaths.webApp.directory,
-                            'backups'
-                        ), {
-                            overwrite: true
-                        }
-                    );
-                }).then(() => {
-                    return fs.pathExists(path.join(
-                        updateBackupPath,
-                        'storage'
-                    ));
-                }).then((sExists) => {
-                    // nothing to do ?
-                    if (!sExists) {
-                        return;
-                    }
-
-                    // restore
-                    return fs.move(
-                        path.join(
-                            updateBackupPath,
-                            'storage'
-                        ),
-                        path.join(
-                            AppPaths.webApp.directory,
-                            'server',
-                            'storage'
-                        ), {
-                            overwrite: true
-                        }
-                    );
-                }).then(() => {
-                    return fs.pathExists(path.join(
-                        updateBackupPath,
-                        'config.json'
-                    ));
-                }).then((cExists) => {
-                    // nothing to do ?
-                    if (!cExists) {
-                        return;
-                    }
-
-                    // restore
-                    return fs.move(
-                        path.join(
-                            updateBackupPath,
-                            'config.json'
-                        ),
-                        path.join(
-                            AppPaths.webApp.directory,
-                            'server',
-                            'config.json'
-                        ), {
-                            overwrite: true
-                        }
-                    );
-                }).then(() => {
-                    return fs.pathExists(path.join(
-                        updateBackupPath,
-                        'datasources.json'
-                    ));
-                }).then((dExists) => {
-                    // nothing to do ?
-                    if (!dExists) {
-                        return;
-                    }
-
-                    // restore
-                    return fs.move(
-                        path.join(
-                            updateBackupPath,
-                            'datasources.json'
-                        ),
-                        path.join(
-                            AppPaths.webApp.directory,
-                            'server',
-                            'datasources.json'
-                        ), {
-                            overwrite: true
-                        }
-                    );
-                }).then(() => {
-                    return fs.rmdir(
-                        updateBackupPath, {
-                            recursive: true
-                        }
-                    );
+                )).catch((error) => {
+                    // cleanup of the backup dir itself failed - log it, but the actual
+                    // data restore already happened above, so this shouldn't block launch
+                    logger.logger.error(`Error cleaning up update backup directory: ${error.message}`);
                 });
             })
             .then(() => {
                 launch();
             })
             .catch((error) => {
-                // log
+                // log - launch anyway, the app is still usable with the new version's
+                // defaults even if the restore step itself failed unexpectedly
                 logger.logger.error(`Critical error during update restore backup: ${error.message}`);
-
-                // this is bad, update interrupted
-                dialog.showMessageBox({
-                    title: 'Go.Data Updater',
-                    message: `Critical error during update restore backup: ${error.message}`
-                });
+                launch();
             });
     } else {
         launch();
